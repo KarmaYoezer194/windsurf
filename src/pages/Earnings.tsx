@@ -1,9 +1,13 @@
+import { useState, useEffect } from 'react';
 import { useAuth } from '@/context/AuthContext';
 import { DashboardLayout } from '@/components/dashboard/DashboardLayout';
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '@/components/ui/card';
 import { Badge } from '@/components/ui/badge';
+import { Button } from '@/components/ui/button';
 import { StatCard } from '@/components/dashboard/StatCard';
-import { mockJobs, mockPayments } from '@/data/mockData';
+import { paymentApi } from '@/lib/api';
+import { Payment } from '@/types';
+import { useToast } from '@/hooks/use-toast';
 import {
   DollarSign,
   CheckCircle,
@@ -11,25 +15,97 @@ import {
   TrendingUp,
   Briefcase,
   Calendar,
+  Loader2,
+  XCircle,
+  RefreshCw,
 } from 'lucide-react';
 
 export default function Earnings() {
   const { user } = useAuth();
+  const { toast } = useToast();
+  const [payments, setPayments] = useState<Payment[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [refreshing, setRefreshing] = useState(false);
+
+  const fetchPayments = async () => {
+    if (!user?.id) return;
+    
+    try {
+      let data: Payment[] = [];
+      if (user.role === 'worker') {
+        data = await paymentApi.byWorker(user.id);
+      } else if (user.role === 'provider') {
+        data = await paymentApi.byProvider(user.id);
+      }
+      setPayments(data);
+    } catch (error: any) {
+      toast({
+        title: 'Error',
+        description: error.message || 'Failed to load payments',
+        variant: 'destructive',
+      });
+    } finally {
+      setLoading(false);
+      setRefreshing(false);
+    }
+  };
+
+  useEffect(() => {
+    fetchPayments();
+  }, [user?.id]);
+
+  const handleRefresh = () => {
+    setRefreshing(true);
+    fetchPayments();
+  };
 
   // Calculate earnings data
-  const workerPayments = mockPayments.filter((p) => p.workerId === user?.id);
-  const completedPayments = workerPayments.filter((p) => p.status === 'completed');
-  const pendingPayments = workerPayments.filter((p) => p.status === 'pending');
+  const completedPayments = payments.filter((p) => p.status === 'completed');
+  const pendingPayments = payments.filter((p) => p.status === 'pending');
+  const failedPayments = payments.filter((p: Payment) => p.status === 'failed' as any);
   
   const totalEarnings = completedPayments.reduce((sum, p) => sum + p.amount, 0);
   const pendingAmount = pendingPayments.reduce((sum, p) => sum + p.amount, 0);
-  
-  const completedJobs = mockJobs.filter(
-    (j) => j.workerId === user?.id && j.status === 'completed'
-  );
-  const inProgressJobs = mockJobs.filter(
-    (j) => j.workerId === user?.id && j.status === 'in-progress'
-  );
+
+  const getStatusConfig = (status: string) => {
+    switch (status) {
+      case 'completed':
+        return {
+          label: 'Completed',
+          color: 'bg-success/10 text-success border-success/20',
+        };
+      case 'pending':
+        return {
+          label: 'Pending',
+          color: 'bg-warning/10 text-warning border-warning/20',
+        };
+      case 'failed':
+        return {
+          label: 'Failed',
+          color: 'bg-destructive/10 text-destructive border-destructive/20',
+        };
+      case 'refunded':
+        return {
+          label: 'Refunded',
+          color: 'bg-muted text-muted-foreground border-muted',
+        };
+      default:
+        return {
+          label: status,
+          color: 'bg-muted text-muted-foreground',
+        };
+    }
+  };
+
+  if (loading) {
+    return (
+      <DashboardLayout>
+        <div className="flex items-center justify-center py-12">
+          <Loader2 className="h-8 w-8 animate-spin" />
+        </div>
+      </DashboardLayout>
+    );
+  }
 
   return (
     <DashboardLayout>
@@ -62,17 +138,17 @@ export default function Earnings() {
           />
           <StatCard
             icon={<CheckCircle className="h-6 w-6" />}
-            title="Completed Jobs"
-            value={completedJobs.length}
-            subtitle="Jobs finished"
+            title="Completed"
+            value={completedPayments.length}
+            subtitle="Successful payments"
             variant="default"
           />
           <StatCard
-            icon={<Briefcase className="h-6 w-6" />}
-            title="In Progress"
-            value={inProgressJobs.length}
-            subtitle="Current jobs"
-            variant="accent"
+            icon={<XCircle className="h-6 w-6" />}
+            title="Failed"
+            value={failedPayments.length}
+            subtitle="Failed payments"
+            variant="warning"
           />
         </div>
 
@@ -182,63 +258,42 @@ export default function Earnings() {
           </Card>
         </div>
 
-        {/* Completed Jobs History */}
+        {/* Payment Status Summary */}
         <Card>
           <CardHeader>
-            <CardTitle>Completed Jobs History</CardTitle>
-            <CardDescription>
-              All jobs you've successfully completed
-            </CardDescription>
+            <CardTitle className="text-sm font-medium">Payment Status Guide</CardTitle>
           </CardHeader>
           <CardContent>
-            {completedJobs.length > 0 ? (
-              <div className="overflow-x-auto">
-                <table className="w-full">
-                  <thead>
-                    <tr className="border-b border-border">
-                      <th className="text-left py-3 px-4 text-sm font-medium text-muted-foreground">
-                        Job Title
-                      </th>
-                      <th className="text-left py-3 px-4 text-sm font-medium text-muted-foreground">
-                        Category
-                      </th>
-                      <th className="text-left py-3 px-4 text-sm font-medium text-muted-foreground">
-                        Provider
-                      </th>
-                      <th className="text-right py-3 px-4 text-sm font-medium text-muted-foreground">
-                        Payment
-                      </th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {completedJobs.map((job) => (
-                      <tr key={job.id} className="border-b border-border last:border-0">
-                        <td className="py-3 px-4">
-                          <p className="font-medium text-foreground">{job.title}</p>
-                          <p className="text-sm text-muted-foreground">{job.location}</p>
-                        </td>
-                        <td className="py-3 px-4">
-                          <Badge variant="outline">{job.category}</Badge>
-                        </td>
-                        <td className="py-3 px-4 text-muted-foreground">
-                          {job.providerName}
-                        </td>
-                        <td className="py-3 px-4 text-right">
-                          <span className="font-semibold text-success">
-                            ${job.payment}
-                          </span>
-                        </td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
+            <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
+              <div className="flex items-center gap-2">
+                <div className="h-3 w-3 rounded-full bg-success"></div>
+                <div>
+                  <p className="text-sm font-medium">Completed</p>
+                  <p className="text-xs text-muted-foreground">Payment successful</p>
+                </div>
               </div>
-            ) : (
-              <div className="text-center py-8">
-                <Briefcase className="h-12 w-12 text-muted-foreground mx-auto mb-3" />
-                <p className="text-muted-foreground">No completed jobs yet</p>
+              <div className="flex items-center gap-2">
+                <div className="h-3 w-3 rounded-full bg-warning"></div>
+                <div>
+                  <p className="text-sm font-medium">Pending</p>
+                  <p className="text-xs text-muted-foreground">Awaiting payment</p>
+                </div>
               </div>
-            )}
+              <div className="flex items-center gap-2">
+                <div className="h-3 w-3 rounded-full bg-destructive"></div>
+                <div>
+                  <p className="text-sm font-medium">Failed</p>
+                  <p className="text-xs text-muted-foreground">Payment failed</p>
+                </div>
+              </div>
+              <div className="flex items-center gap-2">
+                <div className="h-3 w-3 rounded-full bg-muted border"></div>
+                <div>
+                  <p className="text-sm font-medium">Refunded</p>
+                  <p className="text-xs text-muted-foreground">Amount refunded</p>
+                </div>
+              </div>
+            </div>
           </CardContent>
         </Card>
       </div>

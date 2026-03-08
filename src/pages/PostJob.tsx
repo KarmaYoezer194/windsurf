@@ -1,4 +1,4 @@
-import { useState, useRef } from 'react';
+import { useState, useRef, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { DashboardLayout } from '@/components/dashboard/DashboardLayout';
 import { Button } from '@/components/ui/button';
@@ -70,6 +70,34 @@ export default function PostJob() {
     fileInputRef.current?.click();
   };
 
+  const handlePaste = (e: React.ClipboardEvent) => {
+    const items = e.clipboardData?.items;
+    if (!items) return;
+
+    for (let i = 0; i < items.length; i++) {
+      if (items[i].type.indexOf('image') !== -1) {
+        const blob = items[i].getAsFile();
+        if (blob) {
+          if (blob.size > 5 * 1024 * 1024) { // 5MB limit
+            toast({
+              title: 'File too large',
+              description: 'Please paste an image under 5MB.',
+              variant: 'destructive',
+            });
+            return;
+          }
+          setImageFile(blob);
+          const reader = new FileReader();
+          reader.onload = (e) => {
+            setSelectedImage(e.target?.result as string);
+          };
+          reader.readAsDataURL(blob);
+        }
+        break;
+      }
+    }
+  };
+
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     
@@ -84,13 +112,14 @@ export default function PostJob() {
 
     setIsLoading(true);
 
-    // Simulate API call
-    await new Promise(resolve => setTimeout(resolve, 1000));
-
     try {
-      // Generate image URL - use selected image or a default placeholder
       let imageUrl = selectedImage;
-      if (!imageUrl) {
+      
+      // If user uploaded an image, ensure it's properly formatted
+      if (imageFile && selectedImage) {
+        // Image is already a base64 data URL from FileReader
+        imageUrl = selectedImage;
+      } else if (!imageUrl) {
         // Use a random placeholder image based on category
         const categoryImages = {
           'Painting': 'https://images.unsplash.com/photo-1562259949-e8e7689d7828?w=800',
@@ -104,7 +133,7 @@ export default function PostJob() {
         imageUrl = categoryImages[formData.category as keyof typeof categoryImages] || categoryImages.Other;
       }
 
-      addJob({
+      await addJob({
         title: formData.title,
         description: formData.description,
         category: formData.category,

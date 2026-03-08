@@ -7,8 +7,8 @@ import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
 import { RatingStars } from '@/components/ui/rating-stars';
 import { RatingModal } from '@/components/rating/RatingModal';
-import { applicationApi, jobApi } from '@/lib/api';
-import { Application, Job } from '@/types';
+import { applicationApi, jobApi, userApi, ratingApi } from '@/lib/api';
+import { Application, Job, User } from '@/types';
 import { useToast } from '@/hooks/use-toast';
 import {
   FileText,
@@ -19,9 +19,23 @@ import {
   Calendar,
   DollarSign,
   Star,
-  User,
+  UserIcon,
   Loader2,
+  Trash2,
+  AlertTriangle,
+  MapPin,
+  Briefcase,
+  Mail,
+  Phone,
 } from 'lucide-react';
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from '@/components/ui/dialog';
 
 export default function Applications() {
   const { user } = useAuth();
@@ -30,12 +44,18 @@ export default function Applications() {
   const [jobs, setJobs] = useState<Job[]>([]);
   const [loading, setLoading] = useState(true);
   const [processing, setProcessing] = useState<string | null>(null);
+  const [deleting, setDeleting] = useState<string | null>(null);
+  const [workerDetails, setWorkerDetails] = useState<User | null>(null);
+  const [workerDetailsOpen, setWorkerDetailsOpen] = useState(false);
+  const [deleteDialogOpen, setDeleteDialogOpen] = useState(false);
+  const [applicationToDelete, setApplicationToDelete] = useState<Application | null>(null);
   const [ratingModal, setRatingModal] = useState<{
     open: boolean;
     workerName: string;
     workerId: string;
     jobTitle: string;
     applicationId: string;
+    jobId: string;
   } | null>(null);
 
   const isWorker = user?.role === 'worker';
@@ -150,11 +170,75 @@ export default function Applications() {
     }
   };
 
-  const handleRatingSubmit = (rating: number, comment: string) => {
-    toast({
-      title: 'Rating Submitted!',
-      description: `You rated the worker ${rating} stars.`,
-    });
+  const handleViewWorkerDetails = async (workerId: string) => {
+    try {
+      const worker = await userApi.get(workerId);
+      setWorkerDetails(worker);
+      setWorkerDetailsOpen(true);
+    } catch (error: any) {
+      toast({
+        title: 'Error',
+        description: error.message || 'Failed to load worker details',
+        variant: 'destructive',
+      });
+    }
+  };
+
+  const openDeleteDialog = (application: Application) => {
+    setApplicationToDelete(application);
+    setDeleteDialogOpen(true);
+  };
+
+  const handleDeleteApplication = async () => {
+    if (!applicationToDelete) return;
+    
+    setDeleting(applicationToDelete.id);
+    try {
+      await applicationApi.delete(applicationToDelete.id);
+      
+      // Remove from local state
+      setApplications(prev => prev.filter(a => a.id !== applicationToDelete.id));
+      
+      toast({
+        title: 'Application Deleted',
+        description: 'The application has been removed.',
+      });
+    } catch (error: any) {
+      toast({
+        title: 'Error',
+        description: error.message || 'Failed to delete application',
+        variant: 'destructive',
+      });
+    } finally {
+      setDeleting(null);
+      setDeleteDialogOpen(false);
+      setApplicationToDelete(null);
+    }
+  };
+
+  const handleRatingSubmit = async (rating: number, comment: string) => {
+    if (!ratingModal || !user?.id) return;
+    
+    try {
+      await ratingApi.create({
+        jobId: ratingModal.jobId,
+        toUserId: ratingModal.workerId,
+        fromUserId: user.id,
+        rating,
+        comment,
+      });
+      
+      toast({
+        title: 'Rating Submitted!',
+        description: `You rated the worker ${rating} stars.`,
+      });
+    } catch (error: any) {
+      toast({
+        title: 'Error',
+        description: error.message || 'Failed to submit rating',
+        variant: 'destructive',
+      });
+    }
     setRatingModal(null);
   };
 
@@ -264,7 +348,7 @@ export default function Applications() {
                               {isProvider && (
                                 <div className="flex items-center gap-2 mt-1">
                                   <div className="h-6 w-6 rounded-full bg-secondary flex items-center justify-center">
-                                    <User className="h-3.5 w-3.5 text-secondary-foreground" />
+                                    <UserIcon className="h-3.5 w-3.5 text-secondary-foreground" />
                                   </div>
                                   <span className="text-sm text-muted-foreground">
                                     {application.workerName}
@@ -309,12 +393,15 @@ export default function Applications() {
 
                         {/* Actions */}
                         <div className="flex flex-wrap gap-2">
-                          {job && (
-                            <Button variant="outline" size="sm" asChild>
-                              <Link to={`/dashboard/jobs/${job.id}`}>
-                                <Eye className="h-4 w-4 mr-1.5" />
-                                View Job
-                              </Link>
+                          {isProvider && (
+                            <Button
+                              variant="outline"
+                              size="sm"
+                              onClick={() => handleViewWorkerDetails(application.workerId)}
+                              className="gap-1.5"
+                            >
+                              <UserIcon className="h-4 w-4" />
+                              Worker Details
                             </Button>
                           )}
 
@@ -352,11 +439,26 @@ export default function Applications() {
                                   workerId: application.workerId,
                                   jobTitle: application.jobTitle,
                                   applicationId: application.id,
+                                  jobId: job.id,
                                 })
                               }
+                              className="gap-1.5"
                             >
-                              <Star className="h-4 w-4 mr-1.5" />
+                              <Star className="h-4 w-4" />
                               Rate Worker
+                            </Button>
+                          )}
+
+                          {isProvider && (
+                            <Button
+                              variant="outline"
+                              size="sm"
+                              onClick={() => openDeleteDialog(application)}
+                              disabled={deleting === application.id}
+                              className="gap-1.5 text-destructive hover:bg-destructive/10"
+                            >
+                              <Trash2 className="h-4 w-4" />
+                              {deleting === application.id ? 'Deleting...' : 'Delete'}
                             </Button>
                           )}
                         </div>
@@ -398,6 +500,120 @@ export default function Applications() {
           onSubmit={handleRatingSubmit}
         />
       )}
+
+      {/* Worker Details Dialog */}
+      <Dialog open={workerDetailsOpen} onOpenChange={setWorkerDetailsOpen}>
+        <DialogContent className="max-w-md">
+          <DialogHeader>
+            <DialogTitle className="flex items-center gap-2">
+              <UserIcon className="h-5 w-5" />
+              Worker Details
+            </DialogTitle>
+          </DialogHeader>
+          
+          {workerDetails && (
+            <div className="space-y-4 py-4">
+              <div className="flex items-center gap-4">
+                <div className="h-16 w-16 rounded-full bg-primary/10 flex items-center justify-center">
+                  <UserIcon className="h-8 w-8 text-primary" />
+                </div>
+                <div>
+                  <h3 className="font-semibold text-lg text-foreground">{workerDetails.name}</h3>
+                  {workerDetails.rating && (
+                    <RatingStars rating={workerDetails.rating} size="sm" showValue={true} />
+                  )}
+                </div>
+              </div>
+
+              <div className="space-y-3 text-sm">
+                {workerDetails.email && (
+                  <div className="flex items-center gap-2 text-muted-foreground">
+                    <Mail className="h-4 w-4" />
+                    <span>{workerDetails.email}</span>
+                  </div>
+                )}
+                {workerDetails.phone && (
+                  <div className="flex items-center gap-2 text-muted-foreground">
+                    <Phone className="h-4 w-4" />
+                    <span>{workerDetails.phone}</span>
+                  </div>
+                )}
+                {workerDetails.location && (
+                  <div className="flex items-center gap-2 text-muted-foreground">
+                    <MapPin className="h-4 w-4" />
+                    <span>{workerDetails.location}</span>
+                  </div>
+                )}
+                <div className="flex items-center gap-2 text-muted-foreground">
+                  <Briefcase className="h-4 w-4" />
+                  <span>Worker</span>
+                </div>
+              </div>
+
+              {workerDetails.bio && (
+                <div className="pt-4 border-t border-border">
+                  <h4 className="font-medium text-sm mb-2">About</h4>
+                  <p className="text-sm text-muted-foreground">{workerDetails.bio}</p>
+                </div>
+              )}
+            </div>
+          )}
+
+          <DialogFooter>
+            <Button onClick={() => setWorkerDetailsOpen(false)}>Close</Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      {/* Delete Confirmation Dialog */}
+      <Dialog open={deleteDialogOpen} onOpenChange={setDeleteDialogOpen}>
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle className="flex items-center gap-2 text-destructive">
+              <AlertTriangle className="h-5 w-5" />
+              Delete Application
+            </DialogTitle>
+            <DialogDescription>
+              Are you sure you want to delete this application? This action cannot be undone.
+            </DialogDescription>
+          </DialogHeader>
+          
+          {applicationToDelete && (
+            <div className="py-4 bg-muted/50 rounded-lg p-4">
+              <p className="font-medium text-foreground">{applicationToDelete.jobTitle}</p>
+              <p className="text-sm text-muted-foreground">Applicant: {applicationToDelete.workerName}</p>
+            </div>
+          )}
+
+          <DialogFooter>
+            <Button
+              variant="outline"
+              onClick={() => setDeleteDialogOpen(false)}
+              disabled={deleting === applicationToDelete?.id}
+            >
+              Cancel
+            </Button>
+            <Button
+              variant="destructive"
+              onClick={handleDeleteApplication}
+              disabled={deleting === applicationToDelete?.id}
+              className="gap-1.5"
+            >
+              {deleting === applicationToDelete?.id ? (
+                <>
+                  <Loader2 className="h-4 w-4 animate-spin" />
+                  Deleting...
+                </>
+              ) : (
+                <>
+                  <Trash2 className="h-4 w-4" />
+                  Yes, Delete
+                </>
+              )}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
     </DashboardLayout>
   );
 }

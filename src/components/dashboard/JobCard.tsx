@@ -11,9 +11,10 @@ interface JobCardProps {
   onView?: (jobId: string) => void;
   showApply?: boolean;
   showProvider?: boolean;
+  hasApplied?: boolean;
 }
 
-export function JobCard({ job, onApply, onView, showApply = true, showProvider = true }: JobCardProps) {
+export function JobCard({ job, onApply, onView, showApply = true, showProvider = true, hasApplied = false }: JobCardProps) {
   const statusColors = {
     open: 'bg-success/10 text-success border-success/20',
     'in-progress': 'bg-accent/10 text-accent border-accent/20',
@@ -81,7 +82,16 @@ export function JobCard({ job, onApply, onView, showApply = true, showProvider =
       )}
 
       <div className="flex items-center gap-3 pt-4 border-t border-border">
-        {showApply && job.status === 'open' && onApply && (
+        {showApply && job.status === 'open' && hasApplied && (
+          <Button 
+            variant="secondary" 
+            className="flex-1"
+            disabled
+          >
+            Applied
+          </Button>
+        )}
+        {showApply && job.status === 'open' && !hasApplied && onApply && (
           <Button 
             variant="accent" 
             className="flex-1"
@@ -92,7 +102,7 @@ export function JobCard({ job, onApply, onView, showApply = true, showProvider =
         )}
         <Button 
           variant="outline" 
-          className={showApply && job.status === 'open' && onApply ? '' : 'flex-1'}
+          className={showApply && job.status === 'open' ? '' : 'flex-1'}
           asChild
         >
           <Link to={`/dashboard/jobs/${job.id}`}>

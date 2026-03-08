@@ -17,11 +17,21 @@ import {
   CheckCircle
 } from 'lucide-react';
 import { useToast } from '@/hooks/use-toast';
+import { useState, useEffect } from 'react';
 
 export default function Dashboard() {
   const { user } = useAuth();
   const { jobs, applications, payments, applyToJob } = useJob();
   const { toast } = useToast();
+  const [appliedJobIds, setAppliedJobIds] = useState<string[]>([]);
+
+  useEffect(() => {
+    // Track which jobs the user has already applied to
+    if (user?.id) {
+      const userApplications = applications.filter(a => a.workerId === user.id);
+      setAppliedJobIds(userApplications.map(a => a.jobId));
+    }
+  }, [applications, user?.id]);
 
   const handleApply = (jobId: string) => {
     if (!user) return;
@@ -120,6 +130,7 @@ export default function Dashboard() {
                     job={job} 
                     onApply={handleApply}
                     onView={handleViewJob}
+                    hasApplied={appliedJobIds.includes(job.id)}
                   />
                 ))
               ) : (
@@ -148,21 +159,13 @@ export default function Dashboard() {
         
         <div className="space-y-8">
           {/* Welcome Section */}
-          <div className="flex flex-col md:flex-row md:items-center md:justify-between gap-4">
-            <div>
-              <h1 className="text-2xl md:text-3xl font-bold text-foreground mb-2">
-                Welcome back, {user.name.split(' ')[0]}! 👋
-              </h1>
-              <p className="text-muted-foreground">
-                Manage your jobs and find the right workers.
-              </p>
-            </div>
-            <Button variant="accent" size="lg" asChild>
-              <Link to="/dashboard/post-job">
-                <Plus className="mr-2 h-5 w-5" />
-                Post New Job
-              </Link>
-            </Button>
+          <div>
+            <h1 className="text-2xl md:text-3xl font-bold text-foreground mb-2">
+              Welcome back, {user.name.split(' ')[0]}! 👋
+            </h1>
+            <p className="text-muted-foreground">
+              Manage your jobs and find the right workers.
+            </p>
           </div>
 
           {/* Stats Grid */}
@@ -219,11 +222,7 @@ export default function Dashboard() {
               ) : (
                 <div className="col-span-2 text-center py-12">
                   <p className="text-muted-foreground">You haven't posted any jobs yet.</p>
-                  <Button variant="accent" className="mt-4" asChild>
-                    <Link to="/dashboard/post-job">
-                      Post Your First Job
-                    </Link>
-                  </Button>
+                  <p className="text-sm text-muted-foreground mt-2">Go to Post Job page to create your first job listing.</p>
                 </div>
               )}
             </div>

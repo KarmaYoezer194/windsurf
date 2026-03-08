@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useState, useEffect } from 'react';
 import { DashboardLayout } from '@/components/dashboard/DashboardLayout';
 import { JobCard } from '@/components/dashboard/JobCard';
 import { useJob } from '@/context/JobContext';
@@ -23,9 +23,18 @@ export default function BrowseJobs() {
   const [selectedCategory, setSelectedCategory] = useState('All');
   const [sortBy, setSortBy] = useState('newest');
   const [priceRange, setPriceRange] = useState({ min: '', max: '' });
-  const { jobs, applyToJob } = useJob();
+  const { jobs, applyToJob, applications } = useJob();
   const { user } = useAuth();
   const { toast } = useToast();
+  const [appliedJobIds, setAppliedJobIds] = useState<string[]>([]);
+
+  useEffect(() => {
+    // Track which jobs the user has already applied to
+    if (user?.id) {
+      const userApplications = applications.filter(a => a.workerId === user.id);
+      setAppliedJobIds(userApplications.map(a => a.jobId));
+    }
+  }, [applications, user?.id]);
 
   const filteredJobs = jobs.filter(job => {
     const matchesSearch = job.title.toLowerCase().includes(searchQuery.toLowerCase()) ||
@@ -233,6 +242,7 @@ export default function BrowseJobs() {
                 job={job}
                 onApply={handleApply}
                 onView={handleViewJob}
+                hasApplied={appliedJobIds.includes(job.id)}
               />
             ))}
           </div>

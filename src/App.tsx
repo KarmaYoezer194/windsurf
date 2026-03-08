@@ -15,6 +15,8 @@ import JobDetail from "./pages/JobDetail";
 import Profile from "./pages/Profile";
 import Earnings from "./pages/Earnings";
 import Applications from "./pages/Applications";
+import MyJobs from "./pages/MyJobs";
+import Help from "./pages/Help";
 import AdminDashboard from "./pages/admin/AdminDashboard";
 import NotFound from "./pages/NotFound";
 
@@ -104,6 +106,16 @@ function AppRoutes() {
       <Route path="/dashboard/applications" element={
         <ProtectedRoute>
           <Applications />
+        </ProtectedRoute>
+      } />
+      <Route path="/dashboard/my-jobs" element={
+        <ProtectedRoute>
+          <MyJobs />
+        </ProtectedRoute>
+      } />
+      <Route path="/dashboard/help" element={
+        <ProtectedRoute>
+          <Help />
         </ProtectedRoute>
       } />
       {/* Admin Routes */}
